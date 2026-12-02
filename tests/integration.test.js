@@ -332,7 +332,7 @@ test('legacy appearance settings are ignored and unsafe link protocols are rejec
         lineHeight: 2,
       }),
     ),
-    ['slashMenu', 'blockHandles', 'selectionToolbar'],
+    ['slashMenu', 'blockHandles', 'selectionToolbar', 'codePreviewMode'],
   );
   assert.equal(
     h.commands.some((c) => c.id === 'toggle-document-style'),

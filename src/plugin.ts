@@ -1,4 +1,5 @@
 import * as O from 'obsidian';
+import * as codeview from './codeview';
 import * as core from './core';
 import * as ui from './ui';
 import * as images from './images';
@@ -11,6 +12,7 @@ interface Settings {
   slashMenu: boolean;
   blockHandles: boolean;
   selectionToolbar: boolean;
+  codePreviewMode: codeview.CodePreviewMode;
 }
 interface LinkOptions {
   image: boolean;
@@ -30,7 +32,12 @@ interface Reader extends O.MarkdownRenderChild {
 interface CommentProvider {
   addComment(context: { editor: O.Editor; file: O.TFile; range: core.TextRange }): unknown;
 }
-const DEFAULTS = { slashMenu: true, blockHandles: true, selectionToolbar: true };
+const DEFAULTS: Settings = {
+  slashMenu: true,
+  blockHandles: true,
+  selectionToolbar: true,
+  codePreviewMode: 'modal',
+};
 function offsetPos(text: string, offset: number): O.EditorPosition {
   const lines = text.slice(0, Math.max(0, offset)).split('\n');
   return { line: lines.length - 1, ch: lines[lines.length - 1].length };
@@ -43,6 +50,8 @@ function safeSettings(data: unknown): Settings {
     const value = source[key];
     if (typeof value === 'boolean') out[key] = value;
   }
+  const mode = source.codePreviewMode;
+  if (mode === 'modal' || mode === 'sidebar' || mode === 'off') out.codePreviewMode = mode;
   return out;
 }
 function destination(value: string) {
@@ -200,6 +209,21 @@ class SettingsTab extends O.PluginSettingTab {
         .setName(title)
         .setDesc(desc)
         .addToggle((t) => t.setValue(p.settings[key]).onChange((v) => p.updateSetting(key, v)));
+    new O.Setting(root)
+      .setName('本地代码链接预览')
+      .setDesc('点击本地代码链接时，在窗口内弹窗或右侧边栏预览（支持行号高亮）。')
+      .addDropdown((d) =>
+        d
+          .addOption('modal', '弹窗预览（可固定到侧栏）')
+          .addOption('sidebar', '直接在右侧边栏打开')
+          .addOption('off', '关闭（交由系统打开）')
+          .setValue(p.settings.codePreviewMode)
+          .onChange((v) => {
+            if (v === 'modal' || v === 'sidebar' || v === 'off') {
+              void p.updateSetting('codePreviewMode', v);
+            }
+          }),
+      );
     root.append(
       ui.el(
         root.ownerDocument,
@@ -228,6 +252,7 @@ class FlowEdit extends O.Plugin {
   popup: ReturnType<typeof ui.openPopup> | null = null;
   popupSession: Session | null = null;
   popupTargetMarker: HTMLElement | null = null;
+  activeCodeTabPressed = false;
   dead = false;
   imageNotice(message: string) {
     new O.Notice(message);
@@ -244,6 +269,17 @@ class FlowEdit extends O.Plugin {
     this.registerEditorSuggest(this.suggest);
     const Reading = readingSupport(this, O);
     this.registerMarkdownPostProcessor((el, ctx) => ctx.addChild(new Reading(el, ctx)));
+    codeview.registerCodePreviewView(this, O, (target) => this.openExternalCode(target));
+    if (typeof this.registerDomEvent === 'function') {
+      this.registerDomEvent(activeWindow, 'click', (evt) => this.handleCodeLinkClick(evt), true);
+      this.registerDomEvent(
+        activeWindow,
+        'pointerdown',
+        (evt) => this.handleCodeTabPointerDown(evt),
+        true,
+      );
+      this.registerDomEvent(activeWindow, 'click', (evt) => this.handleCodeTabClick(evt), true);
+    }
     this.addSettingTab(new SettingsTab(this));
     this.registerEvent(
       this.app.workspace.on('editor-menu', (menu, editor, view) => {
@@ -382,7 +418,7 @@ class FlowEdit extends O.Plugin {
     this.popup = null;
     this.popupSession = null;
   }
-  async updateSetting(key: keyof Settings, value: boolean) {
+  async updateSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
     this.settings[key] = value;
     this.settings = safeSettings(this.settings);
     this.closePopup();
@@ -866,6 +902,93 @@ class FlowEdit extends O.Plugin {
           : null,
       });
     });
+  }
+  openExternalCode(target: codeview.LocalCodeTarget) {
+    const cleanUrl = 'file:///' + target.filePath.replace(/\\/g, '/').replace(/^\/+/, '');
+    windowFor(activeDocument).open(cleanUrl, '_blank');
+  }
+  async openCodeInSidebar(target: codeview.LocalCodeTarget) {
+    let leaf: O.WorkspaceLeaf | null =
+      this.app.workspace.getLeavesOfType(codeview.CODE_VIEW_TYPE)[0] ?? null;
+    if (!leaf) {
+      leaf = this.app.workspace.getRightLeaf(false);
+    }
+    if (!leaf) return;
+    await leaf.setViewState({ type: codeview.CODE_VIEW_TYPE, active: true });
+    await this.app.workspace.revealLeaf(leaf);
+    const view = leaf.view as unknown as Partial<codeview.SidebarCodeHost> | null;
+    if (view && typeof view.showTarget === 'function') {
+      await view.showTarget(target);
+    }
+  }
+  closeCodeInSidebar() {
+    for (const leaf of this.app.workspace.getLeavesOfType(codeview.CODE_VIEW_TYPE)) {
+      leaf.detach();
+    }
+  }
+  handleCodeTabPointerDown(evt: PointerEvent) {
+    if (evt.button !== 0 || !(evt.target instanceof Element)) {
+      this.activeCodeTabPressed = false;
+      return;
+    }
+    const tab = evt.target.closest(`.workspace-tab-header[data-type="${codeview.CODE_VIEW_TYPE}"]`);
+    this.activeCodeTabPressed = Boolean(
+      tab &&
+      tab.classList.contains('is-active') &&
+      !evt.target.closest('.workspace-tab-header-inner-close-button'),
+    );
+  }
+  handleCodeTabClick(evt: MouseEvent) {
+    if (!this.activeCodeTabPressed) return;
+    this.activeCodeTabPressed = false;
+    if (evt.button !== 0 || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) return;
+    if (!(evt.target instanceof Element)) return;
+    const tab = evt.target.closest(`.workspace-tab-header[data-type="${codeview.CODE_VIEW_TYPE}"]`);
+    if (!tab || evt.target.closest('.workspace-tab-header-inner-close-button')) return;
+    evt.preventDefault();
+    evt.stopPropagation();
+    evt.stopImmediatePropagation();
+    this.closeCodeInSidebar();
+  }
+  handleCodeLinkClick(evt: MouseEvent) {
+    if (this.settings.codePreviewMode === 'off' || !O.Platform?.isDesktopApp) return;
+    if (evt.button !== 0 || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) return;
+    const rawTarget = evt.target;
+    if (!(rawTarget instanceof Element)) return;
+    let parsed: codeview.LocalCodeTarget | null = null;
+    const anchor = rawTarget.closest('a');
+    if (anchor) {
+      const href = anchor.getAttribute('href') || '';
+      parsed = codeview.parseLocalCodeLink(href, anchor.textContent || '');
+    } else if (rawTarget.closest('.cm-content')) {
+      const mdView = this.app.workspace.getActiveViewOfType(O.MarkdownView);
+      const cmView = mdView ? this.editorView(mdView.editor) : null;
+      if (mdView && cmView) {
+        const pos = cmView.posAtCoords({ x: evt.clientX, y: evt.clientY });
+        if (pos !== null) {
+          const hit = codeview.extractMarkdownLinkAt(mdView.editor.getValue(), pos);
+          if (hit) {
+            parsed = codeview.parseLocalCodeLink(hit.href, hit.label);
+          }
+        }
+      }
+    }
+    if (!parsed) return;
+    evt.preventDefault();
+    evt.stopPropagation();
+    evt.stopImmediatePropagation();
+    if (this.settings.codePreviewMode === 'sidebar') {
+      void this.openCodeInSidebar(parsed);
+    } else {
+      codeview.openCodePreviewModal(
+        O,
+        this.app,
+        this.modals,
+        parsed,
+        (t) => void this.openCodeInSidebar(t),
+        (t) => this.openExternalCode(t),
+      );
+    }
   }
   onunload() {
     this.dead = true;

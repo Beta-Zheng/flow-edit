@@ -9,7 +9,7 @@ const hostQA = args.includes('--host-qa');
 if (hostQA && args.includes('--release'))
   throw new Error('Host QA must never be included in a release build');
 require('./compile.cjs').compile();
-const names = ['core', 'dom', 'images', 'ui', 'editor', 'reading', 'plugin'];
+const names = ['codeview', 'core', 'dom', 'images', 'ui', 'editor', 'reading', 'plugin'];
 const modules = names
   .map(
     (name) =>

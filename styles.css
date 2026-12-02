@@ -213,3 +213,50 @@
   .flow-popup button.flow-menu-item { min-height: 38px; }
 }
 @media (prefers-reduced-motion: reduce) { .flow-popup, .flow-toolbar { scroll-behavior: auto; } }
+.flow-codeview-modal .modal { width: min(920px, 90vw); max-width: 920px; }
+.flow-codeview-sidebar { display: flex; flex-direction: column; height: 100%; padding: 8px; gap: 8px; }
+.flow-codeview-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--background-modifier-border); }
+.flow-codeview-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.flow-codeview-name { font-weight: 600; color: var(--text-normal); }
+.flow-codeview-badge { font-size: var(--font-ui-smaller); padding: 1px 6px; border-radius: 4px; background: var(--background-secondary); color: var(--text-accent); }
+.flow-codeview-path { font-size: var(--font-ui-smaller); color: var(--text-muted); word-break: break-all; }
+.flow-codeview-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.flow-codeview-btn { font-size: var(--font-ui-smaller); padding: 4px 8px; }
+.flow-codeview-scroll { overflow: auto; max-height: 70vh; flex: 1 1 auto; border: 1px solid var(--background-modifier-border); border-radius: 6px; background: var(--code-background); font-family: var(--font-monospace); font-size: var(--code-size); line-height: 1.5; }
+.flow-codeview-sidebar .flow-codeview-scroll { max-height: none; }
+.flow-codeview-lines { display: table; width: 100%; padding: 6px 0; }
+.flow-codeview-line { display: table-row; }
+.flow-codeview-line.is-highlighted { background: color-mix(in srgb, var(--text-accent) 16%, transparent); }
+.flow-codeview-ln { display: table-cell; width: 1%; min-width: 42px; padding: 0 10px; text-align: right; color: var(--text-faint); user-select: none; border-right: 1px solid var(--background-modifier-border); }
+.flow-codeview-src { display: table-cell; padding: 0 12px; white-space: pre; color: var(--code-normal); }
+.flow-codeview-src .token.comment,
+.flow-codeview-src .token.prolog,
+.flow-codeview-src .token.doctype,
+.flow-codeview-src .token.cdata { color: var(--code-comment); }
+.flow-codeview-src .token.punctuation { color: var(--code-punctuation); }
+.flow-codeview-src .token.property,
+.flow-codeview-src .token.symbol,
+.flow-codeview-src .token.deleted { color: var(--code-property); }
+.flow-codeview-src .token.tag { color: var(--code-tag); }
+.flow-codeview-src .token.boolean,
+.flow-codeview-src .token.number,
+.flow-codeview-src .token.constant { color: var(--code-value); }
+.flow-codeview-src .token.string,
+.flow-codeview-src .token.char,
+.flow-codeview-src .token.attr-value,
+.flow-codeview-src .token.builtin,
+.flow-codeview-src .token.inserted { color: var(--code-string); }
+.flow-codeview-src .token.operator,
+.flow-codeview-src .token.entity,
+.flow-codeview-src .token.url { color: var(--code-operator); }
+.flow-codeview-src .token.keyword,
+.flow-codeview-src .token.atrule,
+.flow-codeview-src .token.selector { color: var(--code-keyword); }
+.flow-codeview-src .token.function,
+.flow-codeview-src .token.class-name { color: var(--code-function); }
+.flow-codeview-src .token.regex,
+.flow-codeview-src .token.important,
+.flow-codeview-src .token.variable { color: var(--code-important); }
+.flow-codeview-src .token.important,
+.flow-codeview-src .token.bold { font-weight: bold; }
+.flow-codeview-src .token.italic { font-style: italic; }
