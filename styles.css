@@ -229,6 +229,16 @@
 .flow-codeview-line.is-highlighted { background: color-mix(in srgb, var(--text-accent) 16%, transparent); }
 .flow-codeview-ln { display: table-cell; width: 1%; min-width: 42px; padding: 0 10px; text-align: right; color: var(--text-faint); user-select: none; border-right: 1px solid var(--background-modifier-border); }
 .flow-codeview-src { display: table-cell; padding: 0 12px; white-space: pre; color: var(--code-normal); }
+.flow-mermaid-modal .modal { width: 95vw; max-width: 95vw; height: 90vh; max-height: 90vh; display: flex; flex-direction: column; }
+.flow-mermaid-modal .modal-content { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; gap: 8px; }
+.flow-mermaid-stage { flex: 1 1 auto; min-height: 0; overflow: hidden; border: 1px solid var(--background-modifier-border); border-radius: 8px; background: var(--background-primary); display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; }
+.flow-mermaid-stage.is-dragging { cursor: grabbing; }
+.flow-mermaid-canvas { transform-origin: center center; transition: transform 40ms linear; }
+.flow-mermaid-canvas > svg { max-width: none; height: auto; }
+.flow-mermaid-host { position: relative; }
+.flow-mermaid-fs-btn { position: absolute; top: 8px; right: 8px; z-index: 6; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; font-size: var(--font-ui-smaller); border-radius: 6px; border: 1px solid var(--background-modifier-border); background: color-mix(in srgb, var(--background-primary) 88%, transparent); color: var(--text-muted); cursor: pointer; opacity: 0.75; }
+.flow-mermaid-fs-btn:hover { opacity: 1; color: var(--text-normal); background: var(--background-secondary); }
+.flow-mermaid-modal.is-true-fullscreen .modal { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; }
 .flow-codeview-src .token.comment,
 .flow-codeview-src .token.prolog,
 .flow-codeview-src .token.doctype,

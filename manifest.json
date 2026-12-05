@@ -1,9 +1,9 @@
 {
   "id": "flow-edit",
   "name": "Flow Edit",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "minAppVersion": "1.5.0",
   "description": "Edit Markdown with slash insertion, block actions, callout type selection, and selection formatting.",
-  "author": "Flow Edit contributors",
+  "author": "Beta-Zheng",
   "isDesktopOnly": false
 }

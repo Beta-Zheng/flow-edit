@@ -606,3 +606,153 @@ export function registerCodePreviewView(
   }
   plugin.registerView(CODE_VIEW_TYPE, (leaf) => new CodePreviewView(leaf));
 }
+
+export function openMermaidFullscreenModal(
+  api: ObsidianApi,
+  app: O.App,
+  modals: Set<O.Modal>,
+  svgEl: SVGElement,
+  title = '流程图全屏预览',
+): void {
+  class MermaidFullscreenModal extends api.Modal {
+    private onWinMove: ((evt: PointerEvent) => void) | null = null;
+    private onWinUp: (() => void) | null = null;
+
+    onOpen() {
+      const doc = this.contentEl.ownerDocument;
+      this.modalEl.addClass('flow-mermaid-modal');
+      this.titleEl.textContent = title;
+
+      let scale = 1;
+      let tx = 0;
+      let ty = 0;
+      let dragging = false;
+      let startX = 0;
+      let startY = 0;
+
+      const bar = ui.el(doc, 'div', 'flow-codeview-bar');
+      const info = ui.el(doc, 'span', 'flow-codeview-badge', '100%（滚轮缩放，左键拖拽）');
+      const actions = ui.el(doc, 'div', 'flow-codeview-actions');
+      const zoomOut = ui.el(doc, 'button', 'flow-codeview-btn', '缩小');
+      const resetBtn = ui.el(doc, 'button', 'flow-codeview-btn', '重置');
+      const zoomIn = ui.el(doc, 'button', 'flow-codeview-btn mod-cta', '放大');
+      const toggleFs = ui.el(doc, 'button', 'flow-codeview-btn', '切换全屏');
+      zoomOut.type = 'button';
+      resetBtn.type = 'button';
+      zoomIn.type = 'button';
+      toggleFs.type = 'button';
+      actions.append(zoomOut, resetBtn, zoomIn, toggleFs);
+      bar.append(info, actions);
+
+      const stage = ui.el(doc, 'div', 'flow-mermaid-stage');
+      const canvas = ui.el(doc, 'div', 'flow-mermaid-canvas');
+      const clone = svgEl.cloneNode(true) as SVGElement;
+      clone.removeAttribute('style');
+      canvas.append(clone);
+      stage.append(canvas);
+
+      const applyTransform = () => {
+        canvas.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+        info.textContent = `${Math.round(scale * 100)}%（滚轮缩放，左键拖拽）`;
+      };
+
+      zoomIn.onclick = () => {
+        scale = Math.min(5, scale * 1.25);
+        applyTransform();
+      };
+      zoomOut.onclick = () => {
+        scale = Math.max(0.25, scale / 1.25);
+        applyTransform();
+      };
+      resetBtn.onclick = () => {
+        scale = 1;
+        tx = 0;
+        ty = 0;
+        applyTransform();
+      };
+      toggleFs.onclick = () => {
+        const active = this.modalEl.hasClass('is-true-fullscreen');
+        this.modalEl.toggleClass('is-true-fullscreen', !active);
+        toggleFs.textContent = active ? '切换全屏' : '退出全屏';
+      };
+
+      stage.addEventListener(
+        'wheel',
+        (evt) => {
+          evt.preventDefault();
+          const factor = evt.deltaY < 0 ? 1.12 : 1 / 1.12;
+          scale = Math.min(5, Math.max(0.25, scale * factor));
+          applyTransform();
+        },
+        { passive: false },
+      );
+
+      stage.addEventListener('pointerdown', (evt) => {
+        if (evt.button !== 0) return;
+        dragging = true;
+        startX = evt.clientX - tx;
+        startY = evt.clientY - ty;
+        stage.classList.add('is-dragging');
+      });
+      this.onWinMove = (evt: PointerEvent) => {
+        if (!dragging) return;
+        tx = evt.clientX - startX;
+        ty = evt.clientY - startY;
+        applyTransform();
+      };
+      this.onWinUp = () => {
+        dragging = false;
+        stage.classList.remove('is-dragging');
+      };
+      const win = windowFor(doc);
+      win.addEventListener('pointermove', this.onWinMove);
+      win.addEventListener('pointerup', this.onWinUp);
+
+      this.contentEl.append(bar, stage);
+    }
+
+    onClose() {
+      const win = windowFor(this.contentEl.ownerDocument);
+      if (this.onWinMove) win.removeEventListener('pointermove', this.onWinMove);
+      if (this.onWinUp) win.removeEventListener('pointerup', this.onWinUp);
+      modals.delete(this);
+      this.contentEl.replaceChildren();
+    }
+  }
+  const modal = new MermaidFullscreenModal(app);
+  modals.add(modal);
+  modal.open();
+}
+
+export function attachMermaidFullscreenButton(
+  api: ObsidianApi,
+  mermaidEl: Element,
+  onOpen: (svg: SVGElement) => void,
+): void {
+  if (mermaidEl.querySelector(':scope > .flow-mermaid-fs-btn')) return;
+  const svg = mermaidEl.querySelector('svg');
+  if (!svg) return;
+  mermaidEl.classList.add('flow-mermaid-host');
+  const doc = mermaidEl.ownerDocument;
+  const btn = ui.el(doc, 'button', 'flow-mermaid-fs-btn');
+  btn.type = 'button';
+  btn.setAttribute('aria-label', '全屏查看流程图');
+  btn.title = '全屏查看流程图';
+  if (typeof api.setIcon === 'function') {
+    api.setIcon(btn, 'maximize-2');
+  }
+  const label = ui.el(doc, 'span', '', '全屏');
+  btn.append(label);
+  btn.addEventListener(
+    'click',
+    (evt) => {
+      evt.preventDefault();
+      evt.stopPropagation();
+      evt.stopImmediatePropagation();
+      const liveSvg = mermaidEl.querySelector('svg');
+      if (liveSvg) onOpen(liveSvg);
+    },
+    true,
+  );
+  mermaidEl.append(btn);
+}

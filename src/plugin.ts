@@ -268,10 +268,25 @@ class FlowEdit extends O.Plugin {
     this.suggest = new SlashSuggest(this);
     this.registerEditorSuggest(this.suggest);
     const Reading = readingSupport(this, O);
-    this.registerMarkdownPostProcessor((el, ctx) => ctx.addChild(new Reading(el, ctx)));
+    this.registerMarkdownPostProcessor((el, ctx) => {
+      ctx.addChild(new Reading(el, ctx));
+      this.attachMermaidButtonsIn(el);
+    });
     codeview.registerCodePreviewView(this, O, (target) => this.openExternalCode(target));
     if (typeof this.registerDomEvent === 'function') {
       this.registerDomEvent(activeWindow, 'click', (evt) => this.handleCodeLinkClick(evt), true);
+      this.registerDomEvent(
+        activeWindow,
+        'dblclick',
+        (evt) => this.handleMermaidDblClick(evt),
+        true,
+      );
+      this.registerDomEvent(
+        activeWindow,
+        'pointerover',
+        (evt) => this.handleMermaidPointerOver(evt),
+        true,
+      );
       this.registerDomEvent(
         activeWindow,
         'pointerdown',
@@ -949,6 +964,40 @@ class FlowEdit extends O.Plugin {
     evt.stopPropagation();
     evt.stopImmediatePropagation();
     this.closeCodeInSidebar();
+  }
+  attachMermaidButtonsIn(root: Element) {
+    if (root.classList.contains('mermaid')) {
+      codeview.attachMermaidFullscreenButton(O, root, (svg) =>
+        codeview.openMermaidFullscreenModal(O, this.app, this.modals, svg),
+      );
+    }
+    for (const el of Array.from(root.querySelectorAll('.mermaid'))) {
+      codeview.attachMermaidFullscreenButton(O, el, (svg) =>
+        codeview.openMermaidFullscreenModal(O, this.app, this.modals, svg),
+      );
+    }
+  }
+  handleMermaidPointerOver(evt: Event) {
+    const rawTarget = evt.target;
+    if (!(rawTarget instanceof Element)) return;
+    const mermaidHost =
+      rawTarget.closest('.mermaid') ||
+      rawTarget.closest('.cm-preview-code-block')?.querySelector('.mermaid');
+    if (mermaidHost) {
+      codeview.attachMermaidFullscreenButton(O, mermaidHost, (svg) =>
+        codeview.openMermaidFullscreenModal(O, this.app, this.modals, svg),
+      );
+    }
+  }
+  handleMermaidDblClick(evt: MouseEvent) {
+    const rawTarget = evt.target;
+    if (!(rawTarget instanceof Element)) return;
+    const mermaidHost = rawTarget.closest('.mermaid');
+    const svg = mermaidHost?.querySelector('svg');
+    if (!svg) return;
+    evt.preventDefault();
+    evt.stopPropagation();
+    codeview.openMermaidFullscreenModal(O, this.app, this.modals, svg);
   }
   handleCodeLinkClick(evt: MouseEvent) {
     if (this.settings.codePreviewMode === 'off' || !O.Platform?.isDesktopApp) return;
