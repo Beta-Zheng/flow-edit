@@ -335,7 +335,23 @@ class FlowEdit extends O.Plugin {
             leaf.view.editor !== this.popupSession.editor)
         )
           this.closePopup('leaf-change');
+        windowFor(activeDocument).setTimeout(
+          () => this.attachMermaidButtonsIn(activeDocument.body),
+          250,
+        );
       }),
+    );
+    this.registerEvent(
+      this.app.workspace.on('layout-change', () => {
+        windowFor(activeDocument).setTimeout(
+          () => this.attachMermaidButtonsIn(activeDocument.body),
+          250,
+        );
+      }),
+    );
+    windowFor(activeDocument).setTimeout(
+      () => this.attachMermaidButtonsIn(activeDocument.body),
+      400,
     );
     // Obsidian can deliver editor-change after a new panel has already opened.
     // Close only if that panel's captured document has actually changed.

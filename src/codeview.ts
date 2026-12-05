@@ -607,6 +607,41 @@ export function registerCodePreviewView(
   plugin.registerView(CODE_VIEW_TYPE, (leaf) => new CodePreviewView(leaf));
 }
 
+function inlineComputedSvgStyles(origRoot: Element, cloneRoot: Element): void {
+  const win = windowFor(origRoot.ownerDocument);
+  const origNodes = origRoot.querySelectorAll('*');
+  const cloneNodes = cloneRoot.querySelectorAll('*');
+  const props = [
+    'fill',
+    'fill-opacity',
+    'stroke',
+    'stroke-width',
+    'stroke-dasharray',
+    'stroke-opacity',
+    'opacity',
+    'color',
+    'background-color',
+    'font-family',
+    'font-size',
+    'font-weight',
+    'line-height',
+    'text-align',
+    'white-space',
+  ];
+  const len = Math.min(origNodes.length, cloneNodes.length);
+  for (let i = 0; i < len; i++) {
+    const cs = win.getComputedStyle(origNodes[i]);
+    const rules: string[] = [];
+    for (const prop of props) {
+      const val = cs.getPropertyValue(prop);
+      if (val) rules.push(`${prop}:${val}`);
+    }
+    if (rules.length > 0) {
+      cloneNodes[i].setAttribute('style', rules.join(';'));
+    }
+  }
+}
+
 export function openMermaidFullscreenModal(
   api: ObsidianApi,
   app: O.App,
@@ -621,7 +656,47 @@ export function openMermaidFullscreenModal(
     onOpen() {
       const doc = this.contentEl.ownerDocument;
       this.modalEl.addClass('flow-mermaid-modal');
-      this.titleEl.textContent = title;
+      this.modalEl.setAttribute('aria-label', title);
+
+      const stage = ui.el(doc, 'div', 'flow-mermaid-stage');
+      const canvas = ui.el(doc, 'div', 'mermaid flow-mermaid-canvas');
+      const clone = svgEl.cloneNode(true) as SVGElement;
+      inlineComputedSvgStyles(svgEl, clone);
+      const oldId = clone.getAttribute('id');
+      if (oldId) {
+        const newId = 'flow-fs-' + oldId;
+        clone.setAttribute('id', newId);
+        for (const styleEl of Array.from(clone.querySelectorAll('style'))) {
+          if (styleEl.textContent) {
+            styleEl.textContent = styleEl.textContent.split('#' + oldId).join('#' + newId);
+          }
+        }
+      }
+      clone.removeAttribute('style');
+      const vb = clone.instanceOf(SVGSVGElement) ? clone.viewBox?.baseVal : null;
+      const natW = vb && vb.width > 0 ? vb.width : svgEl.getBoundingClientRect().width || 900;
+      const natH = vb && vb.height > 0 ? vb.height : svgEl.getBoundingClientRect().height || 600;
+      clone.setAttribute('width', String(Math.round(natW)));
+      clone.setAttribute('height', String(Math.round(natH)));
+      canvas.append(clone);
+
+      const hud = ui.el(doc, 'div', 'flow-mermaid-hud');
+      const info = ui.el(doc, 'span', 'flow-mermaid-pct', '100%');
+      const mkBtn = (icon: string, tip: string, text = '') => {
+        const b = ui.el(doc, 'button', 'flow-mermaid-hud-btn', text);
+        b.type = 'button';
+        b.title = tip;
+        b.setAttribute('aria-label', tip);
+        if (icon && typeof api.setIcon === 'function') api.setIcon(b, icon);
+        return b;
+      };
+      const zoomOut = mkBtn('zoom-out', '缩小');
+      const fitBtn = mkBtn('scan', '适应窗口');
+      const oneToOneBtn = mkBtn('', '1:1 原始大小', '1:1');
+      const zoomIn = mkBtn('zoom-in', '放大');
+      const toggleFs = mkBtn('maximize-2', '切换全屏');
+      hud.append(info, zoomOut, fitBtn, oneToOneBtn, zoomIn, toggleFs);
+      stage.append(canvas, hud);
 
       let scale = 1;
       let tx = 0;
@@ -630,65 +705,72 @@ export function openMermaidFullscreenModal(
       let startX = 0;
       let startY = 0;
 
-      const bar = ui.el(doc, 'div', 'flow-codeview-bar');
-      const info = ui.el(doc, 'span', 'flow-codeview-badge', '100%（滚轮缩放，左键拖拽）');
-      const actions = ui.el(doc, 'div', 'flow-codeview-actions');
-      const zoomOut = ui.el(doc, 'button', 'flow-codeview-btn', '缩小');
-      const resetBtn = ui.el(doc, 'button', 'flow-codeview-btn', '重置');
-      const zoomIn = ui.el(doc, 'button', 'flow-codeview-btn mod-cta', '放大');
-      const toggleFs = ui.el(doc, 'button', 'flow-codeview-btn', '切换全屏');
-      zoomOut.type = 'button';
-      resetBtn.type = 'button';
-      zoomIn.type = 'button';
-      toggleFs.type = 'button';
-      actions.append(zoomOut, resetBtn, zoomIn, toggleFs);
-      bar.append(info, actions);
-
-      const stage = ui.el(doc, 'div', 'flow-mermaid-stage');
-      const canvas = ui.el(doc, 'div', 'flow-mermaid-canvas');
-      const clone = svgEl.cloneNode(true) as SVGElement;
-      clone.removeAttribute('style');
-      canvas.append(clone);
-      stage.append(canvas);
-
       const applyTransform = () => {
         canvas.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
-        info.textContent = `${Math.round(scale * 100)}%（滚轮缩放，左键拖拽）`;
+        info.textContent = `${Math.round(scale * 100)}%`;
       };
 
-      zoomIn.onclick = () => {
-        scale = Math.min(5, scale * 1.25);
+      const fitToStage = () => {
+        const sw = stage.clientWidth || windowFor(doc).innerWidth * 0.9;
+        const sh = stage.clientHeight || windowFor(doc).innerHeight * 0.8;
+        scale = Math.min(2, Math.max(0.15, Math.min((sw - 48) / natW, (sh - 48) / natH)));
+        tx = (sw - natW * scale) / 2;
+        ty = (sh - natH * scale) / 2;
         applyTransform();
       };
-      zoomOut.onclick = () => {
-        scale = Math.max(0.25, scale / 1.25);
+
+      const zoomAround = (newScale: number, cx: number, cy: number) => {
+        const clamped = Math.min(6, Math.max(0.15, newScale));
+        const ratio = clamped / scale;
+        tx = cx - (cx - tx) * ratio;
+        ty = cy - (cy - ty) * ratio;
+        scale = clamped;
         applyTransform();
       };
-      resetBtn.onclick = () => {
+
+      zoomIn.onclick = () =>
+        zoomAround(scale * 1.25, stage.clientWidth / 2, stage.clientHeight / 2);
+      zoomOut.onclick = () =>
+        zoomAround(scale / 1.25, stage.clientWidth / 2, stage.clientHeight / 2);
+      fitBtn.onclick = fitToStage;
+      oneToOneBtn.onclick = () => {
+        const sw = stage.clientWidth || 900;
+        const sh = stage.clientHeight || 600;
         scale = 1;
-        tx = 0;
-        ty = 0;
+        tx = (sw - natW) / 2;
+        ty = (sh - natH) / 2;
         applyTransform();
       };
       toggleFs.onclick = () => {
         const active = this.modalEl.hasClass('is-true-fullscreen');
         this.modalEl.toggleClass('is-true-fullscreen', !active);
-        toggleFs.textContent = active ? '切换全屏' : '退出全屏';
+        if (typeof api.setIcon === 'function') {
+          toggleFs.replaceChildren();
+          api.setIcon(toggleFs, active ? 'maximize-2' : 'minimize-2');
+        }
+        windowFor(doc).requestAnimationFrame(fitToStage);
       };
 
       stage.addEventListener(
         'wheel',
         (evt) => {
           evt.preventDefault();
+          const rect = stage.getBoundingClientRect();
+          const mx = evt.clientX - rect.left;
+          const my = evt.clientY - rect.top;
           const factor = evt.deltaY < 0 ? 1.12 : 1 / 1.12;
-          scale = Math.min(5, Math.max(0.25, scale * factor));
-          applyTransform();
+          zoomAround(scale * factor, mx, my);
         },
         { passive: false },
       );
 
+      stage.addEventListener('dblclick', (evt) => {
+        if ((evt.target as Element)?.closest('.flow-mermaid-hud')) return;
+        fitToStage();
+      });
+
       stage.addEventListener('pointerdown', (evt) => {
-        if (evt.button !== 0) return;
+        if (evt.button !== 0 || (evt.target as Element)?.closest('.flow-mermaid-hud')) return;
         dragging = true;
         startX = evt.clientX - tx;
         startY = evt.clientY - ty;
@@ -708,7 +790,8 @@ export function openMermaidFullscreenModal(
       win.addEventListener('pointermove', this.onWinMove);
       win.addEventListener('pointerup', this.onWinUp);
 
-      this.contentEl.append(bar, stage);
+      this.contentEl.append(stage);
+      win.requestAnimationFrame(fitToStage);
     }
 
     onClose() {
@@ -741,8 +824,6 @@ export function attachMermaidFullscreenButton(
   if (typeof api.setIcon === 'function') {
     api.setIcon(btn, 'maximize-2');
   }
-  const label = ui.el(doc, 'span', '', '全屏');
-  btn.append(label);
   btn.addEventListener(
     'click',
     (evt) => {
